@@ -1161,6 +1161,36 @@ void RefreshGamepadCombo() {
     gRefreshing = false;
 }
 
+}  // namespace
+
+void ChooseGamepad(int player, const std::wstring& chosen, const std::vector<GamepadChoice>& items) {
+    std::wstring& mine = player == 0 ? gConfig.gamepad : gConfig.gamepad2;
+    std::wstring& other = player == 0 ? gConfig.gamepad2 : gConfig.gamepad;
+    // The pad just chosen leaves the other player. That player takes the
+    // first remaining controller, or none when that was the only one.
+    if (chosen != kGamepadNone && other == chosen) {
+        std::wstring fallback = kGamepadNone;
+        for (const GamepadChoice& choice : items) {
+            if (choice.id != chosen) {
+                fallback = choice.id;
+                break;
+            }
+        }
+        other = fallback;
+    }
+    mine = chosen;
+    const GamepadList list = SyncGamepads();
+    if (gPadCombo || gPad2Combo) {
+        gRefreshing = true;
+        gPadItems = list.items;
+        FillPadCombo(gPadCombo, list.active);
+        FillPadCombo(gPad2Combo, list.active2);
+        gRefreshing = false;
+    }
+}
+
+namespace {
+
 void OnSettingCommand(HWND hwnd, int id, int code) {
     if (gRefreshing) {
         return;
@@ -1192,27 +1222,7 @@ void OnSettingCommand(HWND hwnd, int id, int code) {
             if (sel > 0 && sel <= static_cast<int>(gPadItems.size())) {
                 chosen = gPadItems[static_cast<size_t>(sel - 1)].id;
             }
-            std::wstring& mine = player == 0 ? gConfig.gamepad : gConfig.gamepad2;
-            std::wstring& other = player == 0 ? gConfig.gamepad2 : gConfig.gamepad;
-            // The pad just chosen leaves the other player. He takes the first
-            // remaining controller, or none when that was the only one.
-            if (chosen != kGamepadNone && other == chosen) {
-                std::wstring fallback = kGamepadNone;
-                for (const GamepadChoice& choice : gPadItems) {
-                    if (choice.id != chosen) {
-                        fallback = choice.id;
-                        break;
-                    }
-                }
-                other = fallback;
-            }
-            mine = chosen;
-            gRefreshing = true;
-            const GamepadList list = SyncGamepads();
-            gPadItems = list.items;
-            FillPadCombo(gPadCombo, list.active);
-            FillPadCombo(gPad2Combo, list.active2);
-            gRefreshing = false;
+            ChooseGamepad(player, chosen, gPadItems);
         }
         return;
     }
@@ -2307,6 +2317,8 @@ void RefreshSettingsDialog() {
     InvalidateCheck(gChkBlur);
     InvalidateCheck(gChkVignette);
     InvalidateCheck(gChkSound);
+    // The in-game menu can turn the CRT filter on or off. The part rows follow.
+    LayoutCrtOptions(gSettings);
     RefreshGamepadCombo();
 }
 
@@ -3420,7 +3432,8 @@ void ShowKeyboardShortcuts(HWND owner) {
         {L"F5", L"On the options page, switch computer / opponent."},
         {L"F7", L"Leave the options page."},
         {nullptr, L"Window"},
-        {L"Escape", L"Leave full screen, and close Settings if it is open."},
+        {L"Escape", L"Open the in-game menu. In the menu, go back a page, or close it from the main page. In Settings, close Settings."},
+        {L"Arrows, Enter", L"In the in-game menu, move, change a setting, and choose. Backspace goes back a page."},
         {L"F2", L"Open the game manual."},
         {L"Ctrl+F1", L"About."},
         {L"Ctrl+,", L"Settings."},
@@ -3442,10 +3455,10 @@ void ShowControllerMapping(HWND owner) {
         {L"Left stick",
          L"Left and right walk. Up jumps. Up with left or right jumps sideways. Down ducks. On a ladder, up and down climb."},
         {L"D-pad", L"Same as the left stick."},
-        {L"Menu (Start)", L"Pause. Press again to resume."},
-        {L"View (Back)", L"Open Settings. Press again to close it."},
-        {L"Y",
-         L"While paused, hold for 2 seconds to return to the options page. A bar under PAUSED fills while Y is held."},
+        {L"Menu (Start)",
+         L"Open the in-game menu: Resume, Save Game, Load Game, Settings, Restart, and Exit. Press again to close it."},
+        {L"B", L"In the in-game menu, go back a page, or close it from the main page."},
+        {L"View (Back)", L"Open the Settings window. Press again to close it."},
     };
     static constexpr wchar_t note[] =
         L"An Xbox pad uses these names. Menu is the button to the right of the Xbox button, "

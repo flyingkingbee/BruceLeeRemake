@@ -38,6 +38,7 @@
 #include "room.h"
 #include "savegame.h"
 #include "sound.h"
+#include "gamemenu.h"
 #include "ui.h"
 
 #include <cmath>
@@ -188,11 +189,9 @@ bool gSkipOptionsTune = false;
 uint8_t gOptionsTuneHold = 0;
 // This visit called start_tune. Turning sound on again restarts that tune.
 bool gOptionsTunePlaying = false;
-// Holding Y while paused. Negative hides the bar under PAUSED.
-constexpr ULONGLONG kRestartHoldMs = 2000;
-ULONGLONG gRestartHoldStart = 0;
-bool gRestartHolding = false;
-float gRestartProgress = -1.f;
+// After the in-game menu closes, the button that closed it may still be
+// down. The game waits for it to come up, so A on RESUME is not a punch.
+bool gMenuRelease = false;
 
 bool WindowHasKeyboardFocus(HWND hwnd) {
     // The foreground window owns the keyboard. A menu can clear GetFocus
@@ -292,7 +291,7 @@ void CoverPause() {
     if (!gPaused) {
         return;
     }
-    DrawPausedBanner(gRestartProgress);
+    DrawPausedBanner();
 }
 
 void RestorePause(const std::vector<uint32_t>& under) {
@@ -472,8 +471,14 @@ void Paint(HWND hwnd) {
     }
     // The band is painted into g.pixels for this blit, then put back, so a
     // later logic frame still has the picture that was under the letters.
+    // The in-game menu is drawn the same way, over the whole picture, and
+    // covers the band when the game under it is paused.
     std::vector<uint32_t> underPause;
-    if (gPaused) {
+    std::vector<uint32_t> underMenu;
+    if (GameMenuOpen()) {
+        underMenu = g.pixels;
+        DrawGameMenu();
+    } else if (gPaused) {
         underPause = SavePauseBand();
         CoverPause();
     }
@@ -503,6 +508,9 @@ void Paint(HWND hwnd) {
     const HRESULT hr = DrawPlaced(gTarget, crt ? gCrtBitmap : gBitmap, crt ? place.crtDest : place.sharp);
     RestoreFlash(underFlash);
     RestorePause(underPause);
+    if (!underMenu.empty()) {
+        g.pixels.swap(underMenu);
+    }
     if (hr == D2DERR_RECREATE_TARGET) {
         ReleaseTarget();
         InvalidateRect(hwnd, nullptr, FALSE);
@@ -674,7 +682,11 @@ void TakeScreenshot(HWND hwnd) {
     // The band is in the picture the window is showing. Put it back before
     // this returns, including when the save fails, so the next frame is clean.
     std::vector<uint32_t> underPause;
-    if (gPaused) {
+    std::vector<uint32_t> underMenu;
+    if (GameMenuOpen()) {
+        underMenu = g.pixels;
+        DrawGameMenu();
+    } else if (gPaused) {
         underPause = SavePauseBand();
         CoverPause();
     }
@@ -690,6 +702,9 @@ void TakeScreenshot(HWND hwnd) {
     }
     RestoreFlash(underFlash);
     RestorePause(underPause);
+    if (!underMenu.empty()) {
+        g.pixels.swap(underMenu);
+    }
     if (ok) {
         StartFlash();
         return;
@@ -796,6 +811,8 @@ void SetFullScreen(HWND hwnd, bool full) {
 }
 
 void RestartGame(HWND hwnd);
+void OpenMenu(HWND hwnd);
+void CloseMenu();
 void EndDemo();
 void ApplySoundSetting(HWND hwnd, bool on);
 
@@ -979,6 +996,39 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         HideGearTip();
         return 0;
     case WM_KEYDOWN:
+        // The in-game menu takes the keys while it is open. Held arrows
+        // repeat; the other keys act once.
+        if (GameMenuOpen() && (lp & (1 << 29)) == 0 && !UiOwnsKeyboard()) {
+            const bool repeat = (lp & (1 << 30)) != 0;
+            switch (wp) {
+            case VK_UP:
+                GameMenuPress(MenuMove::Up);
+                break;
+            case VK_DOWN:
+                GameMenuPress(MenuMove::Down);
+                break;
+            case VK_LEFT:
+                GameMenuPress(MenuMove::Left);
+                break;
+            case VK_RIGHT:
+                GameMenuPress(MenuMove::Right);
+                break;
+            case VK_RETURN:
+            case VK_SPACE:
+                if (!repeat) {
+                    GameMenuPress(MenuMove::Choose);
+                }
+                break;
+            case VK_BACK:
+                if (!repeat) {
+                    GameMenuPress(MenuMove::Back);
+                }
+                break;
+            default:
+                break;
+            }
+            return 0;
+        }
         // Bit 30 is set when the key was already down, so a repeat does not
         // flip the pause or the credit line twice. Alt belongs to the menu.
         // in_game_key runs before the pause skip, so V, S, and Space still
@@ -1397,28 +1447,153 @@ void PollMenu() {
     }
 }
 
-// Y held for two seconds while paused returns to the options page.
-// Releasing Y clears the bar. The count is wall time, not logic frames.
-void PollRestartHold(HWND hwnd, bool yDown) {
-    if (!gPaused || !yDown) {
-        gRestartHolding = false;
-        gRestartProgress = -1.f;
+// The in-game menu (gamemenu.cpp). It sets no game state: while it is open
+// the main loop runs no logic frame and the sound holds, so the game under
+// it, paused or not, is exactly as it was.
+HWND gMenuWindow = nullptr;
+
+void OpenMenu(HWND hwnd) {
+    if (GameMenuOpen()) {
         return;
     }
-    const ULONGLONG now = GetTickCount64();
-    if (!gRestartHolding) {
-        gRestartHolding = true;
-        gRestartHoldStart = now;
-    }
-    const ULONGLONG elapsed = now - gRestartHoldStart;
-    if (elapsed >= kRestartHoldMs) {
-        gRestartHolding = false;
-        gRestartProgress = -1.f;
-        RestartGame(hwnd);
-        SetPaused(false);
+    gMenuWindow = hwnd;
+    SetAudioPaused(true);
+    ShowGameMenu();
+}
+
+void CloseMenu() {
+    if (!GameMenuOpen()) {
         return;
     }
-    gRestartProgress = static_cast<float>(elapsed) / static_cast<float>(kRestartHoldMs);
+    HideGameMenu();
+    SetAudioPaused(gPaused);
+    gMenuRelease = true;
+}
+
+bool MenuSave(int slot, std::wstring& error) {
+    if (!CanSave()) {
+        error = L"Saving needs a game in play.";
+        return false;
+    }
+    return SaveSlot(slot, error);
+}
+
+bool MenuLoad(int slot, std::wstring& error) {
+    SaveFile file;
+    if (!ReadSlot(slot, file, error)) {
+        return false;
+    }
+    CloseMenu();
+    EnterLoadedGame(file);
+    RefreshSettingsDialog();
+    return true;
+}
+
+void MenuRestart() {
+    CloseMenu();
+    RestartGame(gMenuWindow);
+}
+
+void MenuExit() {
+    PostMessageW(gMenuWindow, WM_CLOSE, 0, 0);
+}
+
+void MenuFullScreen(bool on) {
+    SetFullScreen(gMenuWindow, on);
+}
+
+void MenuSound(bool on) {
+    ApplySoundSetting(gMenuWindow, on);
+    // The menu keeps the sound paused until it closes.
+    SetAudioPaused(true);
+}
+
+void MenuResetTop() {
+    ResetTopScore();
+    if (gStage == Stage::Play) {
+        Compose();
+    }
+}
+
+void MenuSettingsChanged() {
+    RefreshSettingsDialog();
+}
+
+// MenuShot=<folder> test hook: the picture with each menu page over it, as
+// a 320 by 200 BMP per page, then the program ends.
+bool WritePictureBmp(const std::wstring& path) {
+    std::ofstream out(path, std::ios::binary);
+    const uint32_t rowBytes = kWidth * 4;
+    const uint32_t dataBytes = rowBytes * kHeight;
+    const auto u32 = [&out](uint32_t v) { out.write(reinterpret_cast<const char*>(&v), 4); };
+    const auto u16 = [&out](uint16_t v) { out.write(reinterpret_cast<const char*>(&v), 2); };
+    out.write("BM", 2);
+    u32(54 + dataBytes);
+    u32(0);
+    u32(54);
+    u32(40);
+    u32(kWidth);
+    u32(kHeight);
+    u16(1);
+    u16(32);
+    u32(0);
+    u32(dataBytes);
+    u32(2835);
+    u32(2835);
+    u32(0);
+    u32(0);
+    for (int y = kHeight - 1; y >= 0; --y) {
+        out.write(reinterpret_cast<const char*>(g.pixels.data() + static_cast<size_t>(y) * kWidth), rowBytes);
+    }
+    return static_cast<bool>(out);
+}
+
+int RunMenuShots(const std::wstring& folder) {
+    struct Shot {
+        const char* page;
+        int row;
+        int rollMs;
+        const wchar_t* name;
+    };
+    const Shot shots[] = {
+        {"main", 0, 0, L"main.bmp"},
+        {"main", 3, 0, L"main_settings.bmp"},
+        {"save", 2, 0, L"save.bmp"},
+        {"load", 1, 0, L"load.bmp"},
+        {"settings", 0, 0, L"settings.bmp"},
+        {"settings", 2, 90, L"settings_roll.bmp"},
+        {"settings", 12, 0, L"settings_pad.bmp"},
+        {"confirm", 0, 0, L"confirm.bmp"},
+    };
+    MakeDirectory(folder);
+    bool ok = true;
+    for (const Shot& shot : shots) {
+        const std::vector<uint32_t> under = g.pixels;
+        if (!GameMenuShowForTest(shot.page, shot.row, shot.rollMs)) {
+            ok = false;
+            continue;
+        }
+        DrawGameMenu();
+        ok = WritePictureBmp(folder + L"\\" + shot.name) && ok;
+        HideGameMenu();
+        g.pixels = under;
+    }
+    return ok ? 0 : 1;
+}
+
+void SetUpGameMenu() {
+    GameMenuActions actions;
+    actions.canSave = CanSave;
+    actions.save = MenuSave;
+    actions.load = MenuLoad;
+    actions.restart = MenuRestart;
+    actions.exit = MenuExit;
+    actions.setFullScreen = MenuFullScreen;
+    actions.setSound = MenuSound;
+    actions.resetTop = MenuResetTop;
+    actions.settingsChanged = MenuSettingsChanged;
+    actions.close = CloseMenu;
+    SetGameMenuActions(actions);
 }
 
 // One Tick is one original logic frame, three PAL screens of 19656 cycles
@@ -2316,6 +2491,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR commandLine, int show) {
         Compose();
         gStage = Stage::Play;
     }
+    SetUpGameMenu();
+    {
+        const std::wstring shots = ArgText(commandLine, L"MenuShot=");
+        if (!shots.empty()) {
+            return RunMenuShots(shots);
+        }
+    }
 
     if (!StartAudio()) {
         MessageBoxW(nullptr, L"Could not read data\\sound.bin.", L"Bruce Lee Remake", MB_ICONERROR);
@@ -2394,11 +2576,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR commandLine, int show) {
                 running = false;
                 break;
             }
-            if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE &&
-                (msg.hwnd == hwnd || SettingsContains(msg.hwnd))) {
+            // Esc in Settings closes it. On the game it opens the in-game
+            // menu, and in the menu it goes back a page, closing it from the
+            // main page. A held Esc does not repeat.
+            if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && SettingsContains(msg.hwnd)) {
                 CloseSettings();
-                if (gFullScreen) {
-                    SetFullScreen(hwnd, false);
+                continue;
+            }
+            if (msg.message == WM_KEYDOWN && msg.wParam == VK_ESCAPE && msg.hwnd == hwnd) {
+                if ((msg.lParam & (1 << 30)) == 0) {
+                    if (GameMenuOpen()) {
+                        GameMenuPress(MenuMove::Back);
+                    } else {
+                        OpenMenu(hwnd);
+                    }
                 }
                 continue;
             }
@@ -2443,24 +2634,25 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR commandLine, int show) {
         }
         // Settings is another window of this program, so View still reaches
         // it there. Another program in front leaves the pad unread.
-        bool restartY = false;
         if (gameFocus || UiOwnsKeyboard()) {
             PadInput pad = ReadPad();
             const PadInput pad2 = ReadPad2();
-            pad.menu = pad.menu || pad2.menu;
-            pad.view = pad.view || pad2.view;
-            pad.y = pad.y || pad2.y;
-            pad.fire = pad.fire || pad2.fire;
             if (gameFocus) {
-                // A fresh press pauses, and the next one resumes. The click
-                // path only resumes.
-                if (gMenuArmed && pad.menu && !gPrevMenu) {
-                    SetPaused(!gPaused);
+                // A fresh press of the menu button opens the in-game menu,
+                // and the next one closes it. The menu reads both pads.
+                const bool menuButton = pad.menu || pad2.menu;
+                if (gMenuArmed && menuButton && !gPrevMenu) {
+                    if (GameMenuOpen()) {
+                        CloseMenu();
+                    } else {
+                        OpenMenu(hwnd);
+                    }
                 }
-                gPrevMenu = pad.menu;
+                gPrevMenu = menuButton;
                 gMenuArmed = true;
-                restartY = pad.y;
+                GameMenuPads(pad, pad2);
             }
+            pad.view = pad.view || pad2.view;
             if (gViewArmed && pad.view && !gPrevView) {
                 if (SettingsIsOpen()) {
                     CloseSettings();
@@ -2473,8 +2665,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR commandLine, int show) {
         } else {
             gViewArmed = false;
         }
-        PollRestartHold(hwnd, restartY);
-        if (!gPaused) {
+        // The button that closed the menu is let go before the game moves.
+        if (gMenuRelease && !GameMenuOpen()) {
+            const bool held = ReadPad().fire || ReadPad2().fire || KeyDown(VK_RETURN) || KeyDown(VK_SPACE) ||
+                              KeyDown(VK_RCONTROL) || KeyDown(VK_LCONTROL);
+            gMenuRelease = held;
+        }
+        if (GameMenuOpen() || gMenuRelease) {
+            // The menu holds every stage. Nothing under it moves.
+        } else if (!gPaused) {
             if (gStage == Stage::Title) {
                 const bool space = KeyDown(VK_SPACE);
                 const bool enter = KeyDown(VK_RETURN);

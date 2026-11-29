@@ -26,8 +26,8 @@
 // Windows reports. Directions are the D-pad, the left stick, or a plain
 // stick's axes. fire is the A button. On a stick whose buttons have no
 // names, each of those buttons punches. menu is the menu button, Start on
-// the Xbox layout. view is the View button, Back on that layout. y is the Y
-// button. While the game is paused, holding it restarts. Every field stays
+// the Xbox layout. view is the View button, Back on that layout. b is the B
+// button, which goes back a page in the in-game menu. Every field stays
 // clear unless this process owns the foreground window, so a pad does not
 // drive the game behind another program.
 struct PadInput {
@@ -38,7 +38,7 @@ struct PadInput {
     bool fire = false;
     bool menu = false;
     bool view = false;
-    bool y = false;
+    bool b = false;
 };
 
 // id is what config.ini stores. name is the Settings label. Two pads with

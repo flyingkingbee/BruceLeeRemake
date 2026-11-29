@@ -26,6 +26,11 @@
 #endif
 #include <windows.h>
 
+#include <string>
+#include <vector>
+
+#include "pad.h"
+
 // Menu command ids. Grayed commands are drawn with a shortcut and do nothing.
 enum AppCommand : UINT {
     ID_RESTART = 40001,
@@ -69,6 +74,10 @@ bool SettingsContains(HWND hwnd);
 bool UiOwnsKeyboard();
 void RefreshSettingsDialog();
 bool SettingsDialogMessage(MSG* msg);
+// Give player 0 or 1 the controller id (kGamepadNone for none). A pad the
+// other player had moves that player to the first other one in items.
+// The Settings window and the in-game menu both use this rule.
+void ChooseGamepad(int player, const std::wstring& chosen, const std::vector<GamepadChoice>& items);
 
 void OpenManual(HWND owner);
 void ShowAbout(HWND owner);

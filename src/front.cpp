@@ -326,49 +326,7 @@ void PaintRawLetter(const uint8_t* raw, int x, int y) {
 
 }  // namespace
 
-void DrawRestartBar(int left, int right, int top, int height, float progress) {
-    if (progress < 0.f || height < 3 || right - left < 3) {
-        return;
-    }
-    if (progress > 1.f) {
-        progress = 1.f;
-    }
-    const uint32_t frame = kPalette[kLightGrey];
-    const uint32_t fill = kPalette[kWhite];
-    const uint32_t blue = kPalette[kBlue];
-    for (int y = top; y < top + height; ++y) {
-        if (y < 0 || y >= kHeight) {
-            continue;
-        }
-        uint32_t* row = g.pixels.data() + static_cast<size_t>(y) * kWidth;
-        for (int x = left; x < right; ++x) {
-            if (x < 0 || x >= kWidth) {
-                continue;
-            }
-            const bool border = y == top || y + 1 == top + height || x == left || x + 1 == right;
-            row[x] = border ? frame : blue;
-        }
-    }
-    const int innerLeft = left + 1;
-    const int innerWidth = (right - 1) - innerLeft;
-    int filled = static_cast<int>(static_cast<float>(innerWidth) * progress + 0.5f);
-    if (filled > innerWidth) {
-        filled = innerWidth;
-    }
-    for (int y = top + 1; y + 1 < top + height; ++y) {
-        if (y < 0 || y >= kHeight) {
-            continue;
-        }
-        uint32_t* row = g.pixels.data() + static_cast<size_t>(y) * kWidth;
-        for (int x = innerLeft; x < innerLeft + filled; ++x) {
-            if (x >= 0 && x < kWidth) {
-                row[x] = fill;
-            }
-        }
-    }
-}
-
-void DrawPausedBanner(float restartProgress) {
+void DrawPausedBanner() {
     const uint32_t blue = kPalette[kBlue];
     const int bandBottom = kPausedBandTop + kPausedBandHeight;
     for (int y = kPausedBandTop; y < bandBottom; ++y) {
@@ -401,9 +359,68 @@ void DrawPausedBanner(float restartProgress) {
             PaintCharsetLetter(codes[i], x, textY);
         }
     }
-    // Under the word. The glyph block is 16 pixels, and the band has room
-    // below it for a 6-pixel bar.
-    DrawRestartBar(textX, textX + textW, textY + kLetter + 4, 6, restartProgress);
+}
+
+void DrawMenuText(int x, int y, const char* text, MenuInk ink, int clipTop, int clipBottom) {
+    if (gFront.empty() || text == nullptr) {
+        return;
+    }
+    if (clipTop < 0) {
+        clipTop = 0;
+    }
+    if (clipBottom > kHeight) {
+        clipBottom = kHeight;
+    }
+    constexpr int kGrey = 12;
+    // Lit is white with blue letters, the look of the options page's lit
+    // word. The font's own inverse glyphs are not used: a few of them, such
+    // as the inverse 6, are the joins draw_menu_word puts at a word's ends.
+    const bool lit = ink == MenuInk::Lit;
+    const uint32_t bg = kPalette[lit ? kWhite : kBlue];
+    const uint32_t fg = kPalette[lit ? kBlue : ink == MenuInk::Grey ? kGrey : ink == MenuInk::Yellow ? kYellow : kWhite];
+    const uint8_t* font = MenuFont();
+    for (int i = 0; text[i] != 0; ++i) {
+        int ch = static_cast<unsigned char>(text[i]);
+        if (ch >= 'a' && ch <= 'z') {
+            ch -= 32;
+        }
+        // The score font is ASCII minus $20 for space through _.
+        const int code = (ch >= 0x20 && ch < 0x60) ? ch - 0x20 : 0;
+        const uint8_t* glyph = font + code * 8;
+        const int gx = x + i * 8;
+        for (int row = 0; row < 8; ++row) {
+            const int py = y + row;
+            if (py < clipTop || py >= clipBottom) {
+                continue;
+            }
+            uint32_t* dest = g.pixels.data() + static_cast<size_t>(py) * kWidth;
+            for (int col = 0; col < 8; ++col) {
+                const int px = gx + col;
+                if (px < 0 || px >= kWidth) {
+                    continue;
+                }
+                dest[px] = (glyph[row] & (0x80 >> col)) != 0 ? fg : bg;
+            }
+        }
+    }
+}
+
+void DrawMenuPanel(int left, int top, int right, int bottom) {
+    const uint32_t frame = kPalette[kLightGrey];
+    const uint32_t blue = kPalette[kBlue];
+    for (int y = top; y < bottom; ++y) {
+        if (y < 0 || y >= kHeight) {
+            continue;
+        }
+        uint32_t* row = g.pixels.data() + static_cast<size_t>(y) * kWidth;
+        for (int x = left; x < right; ++x) {
+            if (x < 0 || x >= kWidth) {
+                continue;
+            }
+            const bool border = y == top || y + 1 == bottom || x == left || x + 1 == right;
+            row[x] = border ? frame : blue;
+        }
+    }
 }
 
 // Hires, the same single pixels as the score glyphs, in the C64 palette.

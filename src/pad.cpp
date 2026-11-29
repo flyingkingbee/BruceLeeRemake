@@ -251,8 +251,8 @@ void Take(BoundPad& slot, PadInput& pad, const XINPUT_GAMEPAD& gamepad) {
     if ((buttons & XINPUT_GAMEPAD_BACK) != 0) {
         pad.view = true;
     }
-    if ((buttons & XINPUT_GAMEPAD_Y) != 0) {
-        pad.y = true;
+    if ((buttons & XINPUT_GAMEPAD_B) != 0) {
+        pad.b = true;
     }
 
     ApplyStick(slot, pad, gamepad.sThumbLX / 32767.0, gamepad.sThumbLY / 32767.0);
@@ -281,8 +281,8 @@ void ApplyWgi(BoundPad& slot, PadInput& pad, const Wgi::GamepadReading& reading)
     if ((buttons & Wgi::GamepadButtons_View) != 0) {
         pad.view = true;
     }
-    if ((buttons & Wgi::GamepadButtons_Y) != 0) {
-        pad.y = true;
+    if ((buttons & Wgi::GamepadButtons_B) != 0) {
+        pad.b = true;
     }
 
     ApplyStick(slot, pad, reading.LeftThumbstickX, reading.LeftThumbstickY);
@@ -298,7 +298,7 @@ void ApplyLabel(PadInput& pad, int label) {
     case Wgi::GameControllerButtonLabel_XboxY:
     case Wgi::GameControllerButtonLabel_LetterY:
     case Wgi::GameControllerButtonLabel_Triangle:
-        pad.y = true;
+        pad.b = true;
         break;
     case Wgi::GameControllerButtonLabel_XboxMenu:
     case Wgi::GameControllerButtonLabel_XboxStart:

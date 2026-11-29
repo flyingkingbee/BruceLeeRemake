@@ -40,11 +40,27 @@ void ComposeGameOver(int player, int score);
 
 // A full-width blue band across the middle of the playfield. PAUSED is
 // drawn in it with the PLAYER 1 glyphs. The band covers kPausedBandTop
-// for kPausedBandHeight rows of g.pixels. restartProgress is 0..1 while
-// Y is held to restart, and negative when that bar is hidden.
+// for kPausedBandHeight rows of g.pixels.
 constexpr int kPausedBandTop = 76;
 constexpr int kPausedBandHeight = 48;
-void DrawPausedBanner(float restartProgress);
+void DrawPausedBanner();
+
+// The in-game menu draws with the score font, the hires letters of the
+// options page's lower half, so it looks like the rest of the game.
+enum class MenuInk {
+    Normal,  // white on blue
+    Lit,     // the inverse glyphs, as the options page lights a choice
+    Grey,    // a row that cannot be chosen
+    Yellow,  // a page heading
+};
+
+// One line of text at pixel x, y. Characters are ASCII; lowercase letters
+// are drawn as capitals. clipTop and clipBottom limit the rows drawn, so a
+// glyph can roll through a window. They default to the whole picture.
+void DrawMenuText(int x, int y, const char* text, MenuInk ink, int clipTop = 0, int clipBottom = 200);
+
+// Blue, with a one-pixel light grey frame, the frame of the old restart bar.
+void DrawMenuPanel(int left, int top, int right, int bottom);
 
 // A camera in the upper right of the 320 by 200 picture, just under the
 // score bar so FALLS stays visible. Each source dot is drawn two pixels

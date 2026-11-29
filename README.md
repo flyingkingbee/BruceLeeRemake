@@ -37,7 +37,7 @@ The `referencematerial/` contains a copy of the C64 floppy disk image, and a dis
 | V | Show the credit line on the top bar, BRUCE LEE (C) 1984 DATASOFT REV.2 BY RJF. Press again for the black bar. Entering a room brings the black bar back |
 | S | During play, switch the options tune off or on. Nothing changes until the next options page: it is silent, or the tune starts as soon as that page opens. Press again to switch it back |
 | F1 | Return to the options page. The score, the falls, and the rooms start over. The two option choices stay. Also leaves the attract demo |
-| Escape | Leave full screen, and close Settings if it is open |
+| Escape | Open the in-game menu. In the menu, go back a page, or close it from the main page. In Settings, close Settings |
 | F2 | Open the game manual |
 | Ctrl+F1 | About |
 | Ctrl+, | Settings |
@@ -50,7 +50,11 @@ The `referencematerial/` contains a copy of the C64 floppy disk image, and a dis
 
 Leave the options page alone for about 48 seconds and the attract demo starts, as in the original. Bruce stands in room 0 holding every direction and the button while the ninja and Yamo knock him out, then the options page comes back. The demo has no pause and keeps no top score. Right Ctrl, A on the first pad, or F1 ends it.
 
-Double-click anywhere in the window to toggle a borderless full screen. The maximize button turns it on. The Settings window does the same, and Escape leaves full screen. 
+Double-click anywhere in the window to toggle a borderless full screen. The maximize button turns it on. The Settings window and the in-game menu do the same.
+
+### In-game menu
+
+Start on a pad, or Escape, opens the in-game menu over any screen, and the game holds still under it. The menu has Resume, Save Game, Load Game, Settings, Restart, and Exit. 
 
 You can change settings in the settings menu or in `config.ini`. The program writes the settings back to that file when it closes.
 
@@ -71,9 +75,9 @@ On the first start, `config.ini` in AppData begins as a copy of the template: `c
 | A | Leave the title picture. Leave the options page. Punch while standing. Flying kick while moving. On the first pad, leave the attract demo |
 | D-pad or left stick | Move. Left and right walk, up jumps, down ducks or climbs |
 | D-pad or left stick, up with left or right | Jump sideways |
-| Menu | Pause. Press again to resume. A on the current player's pad also resumes |
-| View | Open Settings. Press again to close it |
-| Y | While paused, hold for 2 seconds to return to the options page. A bar under PAUSED fills while Y is held |
+| Menu | Open the in-game menu. Press again to close it |
+| B | In the in-game menu, go back a page, or close it from the main page |
+| View | Open the Settings window. Press again to close it |
 
 ## Saving
 
