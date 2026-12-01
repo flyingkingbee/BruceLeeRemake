@@ -4,9 +4,9 @@ This project recreates the original *Bruce Lee* on the Commodore 64, written nat
 
 No copyright is claimed over the original game, its pictures, sound, room data, manual, disk image, or box art, and those files are not relicensed by this grant. The Commodore 64 game is copyright 1984 Datasoft, Inc. It was made by Ron J. Fortier, with graphics by Kelly Day and music by John A. Fitzpatrick. This Windows port is copyright Jacob Marner.
 
-This is still a work in progress. The game is now fully feature complete - I just need to fix some bugs before v1.0 release.
+This is complete. Future features might be added if there is demand for it. 
 
-Latest release v0.9-beta: (https://github.com/flyingkingbee/BruceLeeRemake/releases/download/v0.9-beta/BruceLeeRemakev0.9.zip)
+Latest release v1.0.0: (https://github.com/flyingkingbee/BruceLeeRemake/releases/download/v1.0.0/BruceLeeRemake-Setup-1.0.0.exe)
 
 You can find the original game manual from within the game in the About menu.
 
@@ -120,17 +120,6 @@ Room 16 has a ying-yang symbol. Picking it up with add an extra life. It will re
 After completing the game, you will restart in room 0 again. After you complete the game the following will change:
 * The Room 13 electric floors moves differently.
 * The time to spawn for Ninja and Yamo is reduced.
-
-## TODO before v1.0
-
-* Bug fixing
-
-## TODO after v1.0
-
-* Convert assets to something easier to edit.
-* Record/Replay gameplay - set gamespeed
-* A level editor
-* Option to play with improved graphics/audio
 
 ## Building the Source code
 
